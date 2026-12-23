@@ -1,0 +1,33 @@
+name: Regression tests and release smoke checks
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          $project = if (Test-Path KSPLocalizer.csproj) { '.' } else { 'KSPLocalizer' }
+          Set-Location $project
+          dotnet test Tests/KSPLocalizer.Tests.csproj -c Release --collect:'XPlat Code Coverage'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/release.py --output release-candidate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/benchmark.py bin/Release/net8.0/KSPLocalizer.dll --files 100 --runs 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ matrix.os }}
+          path: |
+            **/Tests/TestResults/**/coverage.cobertura.xml
+            **/release-candidate/*.zip*

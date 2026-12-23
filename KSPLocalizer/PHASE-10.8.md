@@ -1,0 +1,3 @@
+# Phase 10.8 — Visual rules editor
+
+Rules page supports loading existing profiles (including bundled examples), adding, editing and removing entries, all six rule sections, validation with the runtime parser, normalized configuration preview, and saving to a new file. Activate a saved profile to populate the existing rules path; save a named project profile in Settings to persist it. Existing files are never overwritten by the editor. Comments and original formatting are not retained in normalized exports. Unsaved edits survive navigation, not application exit. Validation checks syntax and regex compilation, not whether a rule matches a particular project. Three regression tests added. SDK unavailable in authoring environment.

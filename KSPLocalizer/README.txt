@@ -1,6 +1,6 @@
-# KSPLocalizer 0.2.0.0
+# KSPLocalizer 0.3.0.0
 
-A .NET 8 command-line tool for localizing Kerbal Space Program 1 C# and CFG source. Run against a clean, version-controlled copy of your mod. Install the .NET 8 SDK for building and evaluated project analysis; the framework-dependent executable requires the .NET 8 runtime.
+A .NET 8 desktop and command-line tool for localizing Kerbal Space Program 1 C# and CFG source. Run against a clean, version-controlled copy of your mod. Install the .NET 8 SDK for building and evaluated project analysis; the framework-dependent executable requires the .NET 8 runtime.
 
 ## Build and quick start
 

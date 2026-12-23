@@ -1,0 +1,2 @@
+# Phase 10.9 — Backup history
+The Backups page refreshes managed sessions and checksums, lists files, restores the selected newest eligible session and cleans managed history after explicit confirmation. Restore checks the expected session ID under the existing backup lock. History is a read-only snapshot, not a guarantee against subsequent changes. Existing restore checks remain authoritative. Legacy backups are untouched. The preview test analyzer warning is corrected. No version or dependency changes. Build and runtime testing pending.

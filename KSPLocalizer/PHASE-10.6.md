@@ -1,0 +1,3 @@
+# Phase 10.6 — modification review
+
+Output now includes the last successful operation's structured file snapshots, create/update counts, file selection, unified patch and full before/after panes. Preview capture is opt-in in the shared engine and reset between operations. Patch export creates a new local file only. Unsupported patch encodings/paths are reported per file when console diff is disabled. Existing console diff behavior is unchanged. Apply still recalculates from current files/options and requires acknowledgement; this is not a frozen transaction. Side-by-side panes show full files, not aligned hunks. Snapshots are retained in memory until the next operation. No new dependencies. One new regression test; expected total 117. Build/runtime not verified here.

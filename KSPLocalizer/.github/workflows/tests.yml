@@ -18,7 +18,7 @@ jobs:
         run: |
           $project = if (Test-Path KSPLocalizer.csproj) { '.' } else { 'KSPLocalizer' }
           Set-Location $project
-          dotnet test Tests/KSPLocalizer.Tests.csproj -c Release --collect:'XPlat Code Coverage'
+          dotnet test Tests/KSPLocalizer.Tests.csproj -c Release -p:SkipLegacyRelease=true --collect:'XPlat Code Coverage'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/release.py --output release-candidate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

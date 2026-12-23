@@ -1,0 +1,25 @@
+name: GUI regression and packaging
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  gui:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, rid: win-x64}
+          - {os: ubuntu-latest, rid: linux-x64}
+          - {os: macos-14, rid: osx-arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python KSPLocalizer/scripts/release_gui.py --rid ${{ matrix.rid }} --output gui-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.rid }}
+          path: gui-release/*

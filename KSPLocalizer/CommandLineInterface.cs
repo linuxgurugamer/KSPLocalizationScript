@@ -9,7 +9,7 @@ internal static class CommandLineInterface
     private static readonly string[] Commands = { "scan", "localize", "update", "validate", "report", "export", "import", "revert", "clean", "delocalize" };
     private static readonly string[] Flags = { "recover-missing", "reuse-translations", "diff", "verbose", "quiet", "summary", "strict", "discover-references", "validate-semantic", "semantic", "dry-run", "validate", "update", "revert", "separatepartscfg", "cleanbak", "csonly", "cfgonly" };
     private static readonly string[] Values = { "diff-file", "report-file", "diagnostics", "language", "format", "file", "project", "solution", "configuration", "framework", "reference", "defines", "rules", "prefix", "excludedir", "inifile", "maxLength", "outdir", "numerictags" };
-    internal static int Invoke(string[] args, Action<string[]> run)
+    internal static int Invoke(string[] args, Func<string[], int> run)
     {
         var root = new RootCommand("Localize Kerbal Space Program C# and CFG files. Legacy syntax: KSPLocalizer <root> [options].");
         foreach (var name in Commands)
@@ -42,7 +42,7 @@ internal static class CommandLineInterface
                     foreach (var item in parsed.GetValueForOption(pair.Value) ?? Array.Empty<string>())
                         canonical.Add("--" + pair.Key + "=" + item);
                 }
-                try { Environment.ExitCode = 0; run(canonical.ToArray()); context.ExitCode = Environment.ExitCode; }
+                try { context.ExitCode = run(canonical.ToArray()); }
                 catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); context.ExitCode = 2; }
                 catch (Exception ex) { Console.Error.WriteLine(ex.Message); context.ExitCode = 1; }
             });

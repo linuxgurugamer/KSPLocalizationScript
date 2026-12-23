@@ -1,8 +1,12 @@
-# KSPLocalizer 0.2.0.0
+# KSPLocalizer 0.3.0.0
 
 See the [User Guide](USER_GUIDE.md) for platform-specific instructions.
 
-A .NET 8 command-line tool for localizing Kerbal Space Program 1 C# and CFG source. Run against a clean, version-controlled copy of your mod. Install the .NET 8 SDK for building and evaluated project analysis; the framework-dependent executable requires the .NET 8 runtime.
+A .NET 8 desktop and command-line tool for localizing Kerbal Space Program 1 C# and CFG source. Run against a clean, version-controlled copy of your mod. Install the .NET 8 SDK for building and evaluated project analysis; the framework-dependent executable requires the .NET 8 runtime.
+
+## Desktop GUI
+
+The Avalonia desktop application shares the localization engine with the CLI. From the KSPLocalizer source directory, launch it with `dotnet run --project ../KSPLocalizer.GUI/KSPLocalizer.GUI.csproj -c Release`. See the [GUI User Guide](GUI_USER_GUIDE.md) for installation, workflows and limitations, and the [release checklist](RELEASE_CHECKLIST.md) before distributing binaries.
 
 ## Build and quick start
 
@@ -69,3 +73,7 @@ Use `--recover-missing` with `localize`, `update` or `scan` to plan marked Engli
 `KSPLocalizer delocalize <root> --dry-run --diff` previews replacing existing localization references with dictionary text, including dictionaries created by other tools. English (`en-us`) is the default; use `--language=de-de` to select another language. All key prefixes are included unless `--prefix` is explicitly supplied. `--outdir` adds a dictionary search directory. `--csonly`, `--cfgonly`, `--excludedir`, `--defines`, preview/report options and managed backups are supported. Remove `--dry-run` to apply; use `revert` to restore the latest transaction. Dictionaries and imports are preserved. `--strict` aborts before commit if a recognized reference cannot be converted.
 
 Supported: literal-key Localizer.Format calls (short or fully qualified), known KSP attribute fields, and exact CFG tag values. Simple sequential `<<1>>`, `<<2>>` placeholders become `System.String.Format` calls; KSP-specific grammar, repeated/reordered slots, explicit arrays and dynamic keys are not reconstructed. Formatting culture and overload behavior may differ from KSP. C# matching is syntax-only and does not verify symbol identity or semantic equivalence; review the diff and compile/test the result. Inactive preprocessor branches are not processed. Dictionary deletion and unused import removal are deliberately not automatic.
+
+## Shared engine (Phase 10.1)
+
+The CLI references the sibling `KSPLocalizer.Core` project. Extract both directories together. Existing solutions can add the core project as a project reference; see [PHASE-10.1.md](PHASE-10.1.md).

@@ -4,6 +4,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 VisualStudioVersion = 17.14.36109.1
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KSPLocalizer", "KSPLocalizer\KSPLocalizer.csproj", "{D9BD3C57-1126-49CA-80B4-4E06B9298EDB}"
+	ProjectSection(ProjectDependencies) = postProject
+		{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8} = {4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}"
 	ProjectSection(SolutionItems) = preProject
@@ -22,6 +25,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildProcessor", "BuildProcessor\BuildProcessor.csproj", "{2DA3388B-DC04-472A-8109-6F26DB198A7F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KSPLocalizer.Core", "KSPLocalizer.Core\KSPLocalizer.Core.csproj", "{7F6874CC-CF7A-ABE0-4F46-F4414052A69C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KSPLocalizer.GUI", "KSPLocalizer.GUI\KSPLocalizer.GUI.csproj", "{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KSPLocalizer.GUI.Tests", "KSPLocalizer.GUI.Tests\KSPLocalizer.GUI.Tests.csproj", "{CD569133-8FF2-B13D-FC9E-B7BFDC104869}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,6 +45,18 @@ Global
 		{2DA3388B-DC04-472A-8109-6F26DB198A7F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2DA3388B-DC04-472A-8109-6F26DB198A7F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{2DA3388B-DC04-472A-8109-6F26DB198A7F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F6874CC-CF7A-ABE0-4F46-F4414052A69C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F6874CC-CF7A-ABE0-4F46-F4414052A69C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F6874CC-CF7A-ABE0-4F46-F4414052A69C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F6874CC-CF7A-ABE0-4F46-F4414052A69C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4958EA9D-EEDC-03D6-5CEC-87A935CD50F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CD569133-8FF2-B13D-FC9E-B7BFDC104869}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CD569133-8FF2-B13D-FC9E-B7BFDC104869}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CD569133-8FF2-B13D-FC9E-B7BFDC104869}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CD569133-8FF2-B13D-FC9E-B7BFDC104869}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

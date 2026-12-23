@@ -8,7 +8,7 @@
     <BaseOutputPath>bin\</BaseOutputPath>
     <RootNamespace>KspLocalizer</RootNamespace>
     <AssemblyName>KSPLocalizer</AssemblyName>
-    <Version>0.2.0.0</Version>
+    <Version>0.3.0.0</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
@@ -23,7 +23,8 @@
 
   <ItemGroup>
     <None Remove="README.txt" />
-    <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Tests/**/*.cs;VersionInfo.cs" />
+    <ProjectReference Include="../KSPLocalizer.Core/KSPLocalizer.Core.csproj" />
     <InternalsVisibleTo Include="KSPLocalizer.Tests" />
     <None Update="Rules/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -44,8 +45,9 @@
     <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT'">
-    <Exec Command="@echo off&#xD;&#xA;setlocal&#xD;&#xA;&#xD;&#xA;:: Set your target destination directory here (absolute or relative)&#xD;&#xA;set DESTINATION=..\ReleaseDir&#xD;&#xA;&#xD;&#xA;:: Create the destination directory if it doesn't exist&#xD;&#xA;if not exist &quot;%25DESTINATION%25&quot; (&#xD;&#xA;    mkdir &quot;%25DESTINATION%25&quot;&#xD;&#xA;)&#xD;&#xA;&#xD;&#xA;:: Copy the main output (.exe or .dll)&#xD;&#xA;copy /Y &quot;$(OutDir)*.exe&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;:: Optionally, copy all related DLLs from the output directory&#xD;&#xA;copy /Y &quot;$(OutDir)*.dll&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(OutDir)*.json&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\README.md&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localization.ini&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\License.md&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localizer.cmd&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localizer.sh&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;cd ..&#xD;&#xA;release.cmd&#xD;&#xA;&#xD;&#xA;endlocal&#xD;&#xA;" />
+  <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT' and '$(SkipLegacyRelease)' != 'true' and Exists('$(MSBuildProjectDirectory)/../release.cmd')">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/scripts/publish_release.ps1&quot; -Rid win-x64 -Output &quot;$(MSBuildProjectDirectory)/../ReleaseDir&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/.." Command="call release.cmd" />
   </Target>
 
   <Target Name="PreBuild" BeforeTargets="PreBuildEvent" Condition="'$(RunLegacyRelease)' == 'true' and '$(OS)' == 'Windows_NT'">

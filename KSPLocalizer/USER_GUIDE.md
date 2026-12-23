@@ -1,6 +1,8 @@
 # KSPLocalizer User Guide
 
-**Version 0.2.0.0 · Kerbal Space Program 1**
+**Version 0.3.0.0 · Kerbal Space Program 1**
+
+For desktop operation, see the [GUI User Guide](GUI_USER_GUIDE.md). This guide focuses on the CLI.
 
 ## Contents
 
