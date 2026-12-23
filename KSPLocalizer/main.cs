@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 // Console utility: scans *.cs and *.cfg files, replaces hard‑coded C# string
 // literals and strings in cfg files with Kerbal Space Program localization keys
 //
@@ -23,25 +23,11 @@
 // • Writes / updates  Localization/en-us.cfg  (KSP format) and en-us.csv.
 // 
 
-using KSPLocalizer;
 
 namespace KspLocalizer
 {
     internal static class KSPLocalizer
     {
-        internal enum Origin { cs, cfg, both };  // used when writing out the cfg files which type to write, either the tags for only code files, parts files or both
-
-        internal class Literal
-        {
-            internal string literal;
-            internal Origin origin;
-            internal Literal(string lit, Origin o)
-            {
-                literal = lit; ;
-                origin = o;
-            }
-        }
-
         private const int DefaultMaxLength = 25;
         internal static int numericStartAt = 0;
 
@@ -51,7 +37,6 @@ namespace KspLocalizer
         internal static HashSet<SearchPattern> excludeFiles = new HashSet<SearchPattern>();
         internal static List<string> excludeDirs = new List<string>();
 
-        internal static int GetNextTag { get { numericStartAt++; return numericStartAt; } }
         internal static bool separatePartsCfg = false;
 
         internal static string prefix = "MyMod";
@@ -59,6 +44,8 @@ namespace KspLocalizer
         internal static string firstCsvLine = "Key,Text";
 
         internal static bool revert = false;
+        internal static bool validate = false;
+        internal static bool incremental = false;
         internal static bool cleanbak = false;
         internal static int maxLength = DefaultMaxLength;
         internal static string outdir = "";
@@ -66,16 +53,33 @@ namespace KspLocalizer
         internal static bool cfgonly = false;
         internal static bool numerictags = false;
 
-        private static void Main(string[] args)
+        private static int Main(string[] args) => CommandLineInterface.Invoke(args, Run);
+        private static void Run(string[] args)
         {
+            string command = "localize", language = "de-de", format = "csv";
+            string? transferFile = null;
+            bool explicitLanguage = false, explicitPrefix = false;
+            bool strict = false, reuse = false, recoverMissing = false;
+            if (args.Length > 0 && new[] { "scan", "localize", "update", "validate", "report", "export", "import", "revert", "clean", "delocalize" }.Contains(args[0]))
+            {
+                command = args[0]; args = args.Skip(1).ToArray();
+                string? flag = command switch { "scan" => "--dry-run", "update" => "--update", "validate" => "--validate", "revert" => "--revert", "clean" => "--cleanbak", _ => null };
+                if (flag != null && args.Length > 0) args = args.Append(flag).ToArray();
+            }
+            if (args.Length == 1 && args[0] == "--version") { Console.WriteLine(global::KSPLocalizer.VersionInfo.FullVersion); return; }
             string appPath = AppDomain.CurrentDomain.BaseDirectory;
 
-            Console.WriteLine("KSP Localizer version " + VersionInfo.FullVersion);
+            if (args.Contains("--quiet") || args.Contains("--diagnostics=json")) { ModificationPreview.Output = Console.Out; Console.SetOut(TextWriter.Null); }
+            Console.WriteLine("KSP Localizer version " + global::KSPLocalizer.VersionInfo.FullVersion);
 
             string inifile = $"{appPath}/localization.ini";
-            IniReader.ReadIniFile(inifile, ref includeStrings, ref includeFiles, ref excludeStrings, ref excludeFiles);
+            if (args.Length == 0 || args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) || a == "-?"))
+            { Help.ShowHelp(); return; }
+            if (File.Exists(inifile))
+                IniReader.ReadIniFile(inifile, ref includeStrings, ref includeFiles, ref excludeStrings, ref excludeFiles);
 
             bool help = false;
+            bool dryRun = false;
 
             string root = "";
             if (args.Length > 0)
@@ -84,9 +88,34 @@ namespace KspLocalizer
 
             foreach (string arg in args.Skip(1))
             {
+                if (arg == "--diff") ModificationPreview.Diff = true;
+                else if (arg.StartsWith("--diff-file=")) ModificationPreview.DiffFile = arg[12..];
+                else if (arg.StartsWith("--report-file=")) ModificationPreview.ReportFile = arg[14..];
+                else if (arg == "--verbose") ModificationPreview.Verbose = true;
+                else if (arg == "--quiet") ModificationPreview.Quiet = true;
+                else if (arg == "--summary") ModificationPreview.Summary = true;
+                else if (arg == "--diagnostics=json") ModificationPreview.Json = true;
+                else if (arg.StartsWith("--language=")) { language = arg[11..]; explicitLanguage = true; }
+                else if (arg.StartsWith("--format=")) format = arg[9..];
+                else if (arg.StartsWith("--file=")) transferFile = arg[7..];
+                else if (arg == "--strict") strict = true;
+                else if (arg == "--reuse-translations") reuse = true;
+                else if (arg == "--recover-missing") recoverMissing = true;
+                else if (arg == "--discover-references") { KspCSLocalizer.DiscoverReferences = true; KspCSLocalizer.Semantic = true; }
+                else if (arg == "--validate-semantic") { KspCSLocalizer.ValidateSemantic = true; KspCSLocalizer.Semantic = true; }
+                else if (arg.StartsWith("--project=")) KspCSLocalizer.ProjectPath = arg[10..];
+                else if (arg.StartsWith("--solution=")) KspCSLocalizer.SolutionPath = arg[11..];
+                else if (arg.StartsWith("--configuration=")) KspCSLocalizer.Configuration = arg[16..];
+                else if (arg.StartsWith("--framework=")) KspCSLocalizer.Framework = arg[12..];
+                else if (arg == "--semantic") KspCSLocalizer.Semantic = true;
+                else if (arg.StartsWith("--reference=")) { KspCSLocalizer.References.Add(arg[12..]); KspCSLocalizer.Semantic = true; }
+                else if (arg.StartsWith("--defines=")) CSharpLocalization.Defines = arg[10..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                else if (arg.StartsWith("--rules=", StringComparison.OrdinalIgnoreCase))
+                { LocalizationRules.LoadProfile(arg[8..]); }
+                else
                 if (arg.StartsWith("--prefix=", StringComparison.OrdinalIgnoreCase)) // 9 chars long
                 {
-                    prefix = arg.Substring(9);
+                    prefix = arg.Substring(9); explicitPrefix = true;
                 }
                 else
                 if (arg.StartsWith("--excludedir=", StringComparison.OrdinalIgnoreCase)) // 9 chars long
@@ -118,17 +147,21 @@ namespace KspLocalizer
 
                     if (IniReader.IsInt(val))
                     {
-                        KSPLocalizer.numericStartAt = int.Parse(val) - 1;
+                        if (!int.TryParse(val, out int start) || start < 1) throw new ArgumentException("Invalid numeric tag start");
+                        KSPLocalizer.numericStartAt = start - 1;
                     }
                     else
                     {
-                        Console.WriteLine("Numeric tags requested, but no valid value provided");
+                        throw new ArgumentException("Invalid numeric tag start");
                     }
 
                     numerictags = true;
                 }
                 else
-                if (arg.Equals("--revert", StringComparison.OrdinalIgnoreCase))
+                if (arg.Equals("--dry-run", StringComparison.OrdinalIgnoreCase)) { dryRun = true; }
+                else if (arg.Equals("--validate", StringComparison.OrdinalIgnoreCase)) { validate = true; }
+                else if (arg.Equals("--update", StringComparison.OrdinalIgnoreCase)) { incremental = true; }
+                else if (arg.Equals("--revert", StringComparison.OrdinalIgnoreCase))
                 {
                     revert = true;
                 }
@@ -171,7 +204,7 @@ namespace KspLocalizer
                 }
                 else
                 {
-                    Console.WriteLine("Unknown arg: " + arg);
+                    Console.Error.WriteLine("Unknown arg: " + arg);
                     err = true;
                 }
             }
@@ -181,9 +214,31 @@ namespace KspLocalizer
                 err = true;
             }
 
-            if (err)
-                return;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(prefix, @"^[A-Za-z0-9_.-]+$") || maxLength <= 0 || (csonly && cfgonly) || !Directory.Exists(root))
+            { Console.Error.WriteLine("Invalid root, maximum key length or conflicting scan modes."); err = true; }
+            if (err) { Environment.ExitCode = 2; return; }
+            if (recoverMissing && (validate || revert || cleanbak || command is "report" or "export" or "import")) throw new ArgumentException("--recover-missing requires localize, update or scan.");
+            if ((dryRun && (validate || revert || cleanbak)) || (cleanbak && (validate || revert || incremental)))
+                throw new ArgumentException("Conflicting modes");
 
+            if ((ModificationPreview.Diff || ModificationPreview.DiffFile != null || ModificationPreview.ReportFile != null || ModificationPreview.Json || ModificationPreview.Summary) && (validate || revert || cleanbak || command == "report")) throw new ArgumentException("Preview options require a modification-planning command.");
+            if (command == "delocalize")
+            {
+                if (validate || revert || cleanbak || incremental || recoverMissing || reuse || KspCSLocalizer.Semantic || transferFile != null) throw new ArgumentException("Conflicting delocalize options; semantic analysis is not supported for reverse localization.");
+                Delocalizer.Run(root, Path.GetFullPath(outdir == "" ? Path.Combine(root, KspCSLocalizer.LocalizationFolder) : outdir), explicitLanguage ? language : "en-us", dryRun, strict, explicitPrefix);
+                return;
+            }
+            if (command is "report" or "export" or "import")
+            {
+                if (validate || revert || cleanbak || incremental || csonly || cfgonly) throw new ArgumentException("Conflicting translation command options");
+                string destination = Path.GetFullPath(outdir == "" ? Path.Combine(root, KspCSLocalizer.LocalizationFolder) : outdir);
+                var database = new LocalizationDatabase(new LocalizationSettings(prefix,maxLength,numerictags,numericStartAt));
+                ExistingLocalization.Load(root,destination,database);
+                LocalizationMetadata.Load(destination,database);
+                ExistingLocalization.Scan(root,database);
+                TranslationTools.Run(command,root,destination,database,language,format,transferFile,dryRun,strict,reuse);
+                return;
+            }
             if (cleanbak)
             {
                 KspCSLocalizer.CleanBackups(root);
@@ -197,99 +252,46 @@ namespace KspLocalizer
             }
 
 
-            string locDir = Path.Combine(root, KspCSLocalizer.LocalizationFolder);
-            if (outdir != "")
-                locDir = outdir;
-            if (locDir is null)
-                Console.WriteLine("locDir is null: ");
+            string locDir = string.IsNullOrWhiteSpace(outdir)
+                ? Path.Combine(root, KspCSLocalizer.LocalizationFolder) : outdir;
 
             locDir = EnsurePathWithValidation(locDir);
 
-            Directory.CreateDirectory(locDir);
+
 
             string cfgPath = Path.Combine(locDir, KspCSLocalizer.CfgName);
             string csvPath = Path.Combine(locDir, KspCSLocalizer.CsvName);
 
+            var outputs = new[] { cfgPath, Path.Combine(locDir, "en-us-cs.cfg"), Path.Combine(locDir, "en-us-cfg.cfg"), csvPath };
+            if (revert && (validate || incremental)) { Console.Error.WriteLine("Conflicting modes"); Environment.ExitCode = 1; return; }
             if (revert)
             {
-                if (separatePartsCfg)
-                {
-                    string p = cfgPath.Replace("en-us", "en-us-cs");
-                    if (File.Exists(cfgPath) && FirstLineContains(cfgPath, firstCfgLine))
-                    {
-                        Console.Write("Deleting file: " + p);
-                        File.Delete(p);
-                    }
-
-                    p = cfgPath.Replace("en-us", "en-us-cfg");
-                    if (File.Exists(cfgPath) && FirstLineContains(cfgPath, firstCfgLine))
-                    {
-                        Console.Write("Deleting file: " + p);
-                        File.Delete(p);
-                    }
-
-                }
-                else
-                {
-                    if (File.Exists(cfgPath) && FirstLineContains(cfgPath, firstCfgLine))
-                    {
-                        Console.Write("Deleting file: " + cfgPath);
-                        File.Delete(cfgPath);
-                    }
-                }
-                if (File.Exists(csvPath) && FirstLineContains(csvPath, firstCsvLine))
-                {
-                    Console.WriteLine("Deleting file: " + csvPath);
-                    File.Delete(csvPath);
-                }
-
                 KspCSLocalizer.RestoreBackups(root);
                 return;
             }
-            if (separatePartsCfg)
-            {
-                string p = cfgPath.Replace("en-us", "en-us-cs");
-                if (File.Exists(p))
-                {
-                    Console.WriteLine($"{p} exists, exiting without any changes");
-                    return;
-                }
-
-                p = cfgPath.Replace("en-us", "en-us-cfg");
-                if (File.Exists(p))
-                {
-                    Console.WriteLine($"{p} exists, exiting without any changes");
-                    return;
-                }
-
-            }
-            else
-            {
-                if (File.Exists(cfgPath))
-                {
-                    Console.WriteLine($"{cfgPath} exists, exiting without any changes");
-                    return;
-                }
-            }
-            if (File.Exists(csvPath))
-            {
-                Console.WriteLine($"{csvPath} exists, exiting without any changes");
-                return;
-            }
+            if (!validate && !incremental && outputs.Any(File.Exists)) incremental = true;
+            if (incremental && File.Exists(outputs[0]) && (File.Exists(outputs[1]) || File.Exists(outputs[2]))) { Console.Error.WriteLine("Mixed output layouts; resolve before updating."); Environment.ExitCode=1; return; }
+            if (incremental && (File.Exists(outputs[1]) || File.Exists(outputs[2]))) separatePartsCfg = true;
+            if (incremental && File.Exists(outputs[0])) separatePartsCfg = false;
 
             Console.WriteLine("\n");
-            File.Delete(cfgPath);
-            File.Delete(csvPath);
-
-
-            var keyMap = new Dictionary<string, Literal>(StringComparer.Ordinal);
-
-            var dupCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-
+            var keyMap = new LocalizationDatabase(new LocalizationSettings(prefix, maxLength, numerictags, numericStartAt));
+            ExistingLocalization.Load(root, locDir, keyMap);
+            LocalizationMetadata.Load(locDir,keyMap);
+            ExistingLocalization.Scan(root, keyMap, missingIsError: validate);
+            if (validate || ExistingLocalization.Errors > 0) { Environment.ExitCode = ExistingLocalization.Errors > 0 ? 1 : 0; return; }
+            foreach (var output in outputs.Take(3).Where(File.Exists))
+            {
+                var doc = ConfigDocument.Parse(File.ReadAllText(output));
+                if (!ExistingLocalization.Files.Contains(Path.GetFullPath(output)) || doc.Errors.Count != 0 || doc.Languages.Count(n=>n.Name=="en-us") != 1)
+                { Console.Error.WriteLine($"Unsupported output layout: {output}"); Environment.ExitCode=1; return; }
+            }
             if (!cfgonly)
-                KspCSLocalizer.ProcessAllFiles(root, prefix, keyMap, dupCounts, numerictags);
-
-            KSPCFGPartLocalizer.LocalizeParts(root, prefix, maxLength, keyMap, outdir, numerictags, csonly);
+                KspCSLocalizer.ProcessAllFiles(root, keyMap);
+            KSPCFGPartLocalizer.LocalizeParts(root, keyMap, locDir, csonly, () => ExistingLocalization.ReportMissing(keyMap, recoverMissing));
+            LocalizationMetadata.Save(locDir,keyMap);
+            BackupManager.Finish(root, dryRun);
+            Console.WriteLine($"Existing keys: {keyMap.ExistingKeys.Count}; new keys: {keyMap.Count-keyMap.ExistingKeys.Count}");
         }
 
         public static bool FirstLineContains(string filePath, string expectedLine)
@@ -314,43 +316,7 @@ namespace KspLocalizer
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException("Path cannot be null or whitespace.", nameof(path));
 
-            // Normalize to forward slashes
-            string normalizedPath = path.Replace('\\', '/');
-
-            // Split into parts
-            string[] parts = normalizedPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-
-            if (parts.Length == 0)
-                throw new ArgumentException("Path does not contain any valid directory components.", nameof(path));
-
-            // Start with root (for absolute paths on Windows or Unix)
-            string currentPath = Path.IsPathRooted(path)
-                ? Path.GetPathRoot(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                : "";
-
-            for (int i = 0; i < parts.Length; i++)
-            {
-                currentPath = Path.Combine(currentPath, parts[i]);
-
-                if (i < parts.Length - 1)
-                {
-                    if (!Directory.Exists(currentPath))
-                    {
-                        throw new DirectoryNotFoundException($"Intermediate directory does not exist: {currentPath}");
-                    }
-                }
-                else
-                {
-                    // Last part: create if needed
-                    if (!Directory.Exists(currentPath))
-                    {
-                        Directory.CreateDirectory(currentPath);
-                    }
-                }
-            }
-
-            // Return the normalized path (with forward slashes)
-            return currentPath.Replace('\\', '/') + "/";
+            return Path.GetFullPath(path);
         }
     }
 }

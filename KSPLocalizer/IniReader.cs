@@ -1,4 +1,4 @@
-﻿namespace KspLocalizer
+namespace KspLocalizer
 {
     internal class IniReader
     {
@@ -30,6 +30,8 @@
                     continue;
                 }
 
+                if (LocalizationRules.IsSection(currentSection)) { LocalizationRules.Add(currentSection, trimmedLine); continue; }
+
                 int hashIndex = trimmedLine.IndexOf('#');
                 if (hashIndex >= 0)
                     trimmedLine = trimmedLine[..hashIndex].Trim();
@@ -40,10 +42,10 @@
                 {
                     int i = trimmedLine.IndexOf("=");
                     if (i == -1)
-                        i = trimmedLine.Length-1;
-                    string val = trimmedLine.Substring(i + 1);
+                        i = trimmedLine.Length;
+                    string val = i == trimmedLine.Length ? "" : trimmedLine.Substring(i + 1).Trim();
 
-                    switch (trimmedLine.Substring(0, i).ToLower())
+                    switch (trimmedLine.Substring(0, i).Trim().ToLowerInvariant())
                     {
                         case "outdir":
                             KSPLocalizer.outdir = val;
@@ -61,7 +63,7 @@
                                 KSPLocalizer.numerictags = false;
                             if (IsInt(val))
                             {
-                                KSPLocalizer.numericStartAt = int.Parse(val);
+                                KSPLocalizer.numericStartAt = int.Parse(val) - 1;
                                 KSPLocalizer.numerictags = true;
                             }
                             break;
@@ -112,7 +114,7 @@
                             else
                             {
                                 if (isDirEntry)
-                                    KSPLocalizer.excludeDirs.Add(pattern.ToString()); 
+                                    KSPLocalizer.excludeDirs.Add(trimmedLine.Substring(4).Trim()); 
                                 else
                                     excludeStrings.Add(pattern);
                             }

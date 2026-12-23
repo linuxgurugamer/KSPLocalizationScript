@@ -1,4 +1,4 @@
-﻿// KSP_Part_Localizer.cs
+// KSP_Part_Localizer.cs
 
 using System.Globalization;
 using System.Text;
@@ -10,15 +10,9 @@ namespace KspLocalizer
         // --------------------------------------------------------
         // Main localization workflow
         // --------------------------------------------------------
-        internal static int LocalizeParts(string gameDataPath, string prefix, int maxLength,
-              IDictionary<string, KSPLocalizer.Literal> keyToText, string outdir, bool numerictags, bool csonly)
+        internal static int LocalizeParts(string gameDataPath, LocalizationDatabase keyToText, string outdir, bool csonly, Action? beforeWrite = null)
         {
-            var textToKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // NEW: reverse map for dedup
-            var dupCounters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var cfgFiles = Directory.EnumerateFiles(gameDataPath, "*.cfg", SearchOption.AllDirectories).ToList();
-
-
-
+            var cfgFiles = Directory.EnumerateFiles(gameDataPath, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.Ordinal).ToList();
             int modifiedFiles = 0;
             int initialKeyToTextCount = 0;
             if (!csonly)
@@ -27,67 +21,34 @@ namespace KspLocalizer
 
                 foreach (string file in cfgFiles)
                 {
-                    bool ok = true;
-                    foreach (var f in KSPLocalizer.excludeDirs)
+                    if (!FileSelection.IsExcluded(gameDataPath, file) && !ExistingLocalization.Files.Contains(Path.GetFullPath(file)))
                     {
-                        if (file.Contains(f))
                         {
-                            ok = false;
-                            break;
-                        }
-                    }
-                    if (ok)
-                    {
-                        if (!PatternSearch.ContainsAny(Path.GetFileName(file), KSPLocalizer.excludeFiles))
-                        {
-                            var originalLines = File.ReadAllLines(file);
-                            var newLines = new List<string>(originalLines.Length);
-                            bool changed = false;
-
-                            foreach (string line in originalLines)
+                            string original = File.ReadAllText(file);
+                            var doc = ConfigDocument.Parse(original);
+                            if (doc.Errors.Count != 0) { Console.WriteLine($"WARNING: Skipping {file}: {string.Join("; ", doc.Errors)}"); continue; }
+                            if (doc.HasLocalization) continue;
+                            var edits = new List<(ConfigValue Value, string Key)>();
+                            foreach (var value in doc.Values)
                             {
-                                string trimmed = line.TrimStart();
-
-                                // Skip comments and lines without '='
-                                if (trimmed.StartsWith("//") || !trimmed.Contains('='))
-                                {
-                                    newLines.Add(line);
-                                    continue;
-                                }
-
-                                int eq = trimmed.IndexOf('=');
-                                string field = trimmed[..eq].Trim();
-                                string value = trimmed[(eq + 1)..].Trim();
-
-                                if (!IsDisplayField(field) || value.Length == 0 || value.StartsWith('#') || IsNumeric(value))
-                                {
-                                    newLines.Add(line);
-                                    continue;
-                                }
-
-                                // Reuse existing key if we've already seen this exact string
-                                if (!textToKey.TryGetValue(value, out string key))
-                                {
-                                    key = MakeKey(prefix, value, maxLength, keyToText, dupCounters, numerictags);
-                                    textToKey[value] = key;
-                                    keyToText[key] = new KSPLocalizer.Literal(value, KSPLocalizer.Origin.cs); // record once per unique text
-                                }
-
-                                // rebuild the line with localized value
-                                string rebuilt = line.Substring(0, line.IndexOf('=') + 1) + " #" + key;
-                                newLines.Add(rebuilt);
-                                changed = true;
+                                if (!IsDisplayField(value) || value.Text.Length == 0 || value.Text.StartsWith('#') || IsNumeric(value.Text) || value.Text.Contains("$") || value.Text.Contains('{') || value.Text.Contains('}') || PatternSearch.ContainsAny(value.Text, KSPLocalizer.excludeStrings)) continue;
+                                keyToText.SetSource(file, value.Line, LocalizationOrigin.Config);
+                                var key = keyToText.GetOrCreateKey(value.Text);
+                                edits.Add((value,key));
+                                ModificationPreview.Note(file,value.Line,"localized",key);
                             }
-
-                            if (changed)
+                            if (edits.Count > 0)
                             {
-                                SaveWithBackup(file, newLines);
+                                var rewritten = new StringBuilder(original);
+                                foreach (var edit in edits.OrderByDescending(e=>e.Value.Start)) rewritten.Remove(edit.Value.Start, edit.Value.Length).Insert(edit.Value.Start, "#" + edit.Key);
+                                BackupManager.SaveText(file, original, rewritten.ToString());
                                 modifiedFiles++;
                             }
                         }
                     }
                 }
             }
+            beforeWrite?.Invoke();
             WriteLocalizationFiles(gameDataPath, keyToText, outdir);
 
             int c = keyToText.Count - initialKeyToTextCount;
@@ -104,178 +65,106 @@ namespace KspLocalizer
         // --------------------------------------------------------
         private static void SaveWithBackup(string file, IEnumerable<string> newLines)
         {
-            string bak = file + ".bak";
-            if (!File.Exists(bak))
-                File.Copy(file, bak);
-            File.WriteAllLines(file, newLines);
-            Console.WriteLine($"Updated {file}");
+            BackupManager.Save(file, newLines);
+            Console.WriteLine($"Planned update {file}");
 
         }
 
         /// <summary>
         /// Determines if a cfg field should be localized.
         /// </summary>
-        private static bool IsDisplayField(string field)
+        internal static List<string> celestialBodies = new(); // legacy INI compatibility
+        private static bool IsDisplayField(ConfigValue value)
         {
-            field = field.ToLowerInvariant();
-
-            if (field is "title" or "description" or "manufacturer" or "label" or "guiname" or "tags" or "tooltip")
-                return true;
-
-            // action & event name heuristics
-            if (field.EndsWith("actionname", StringComparison.Ordinal) ||
-                field.EndsWith("eventname", StringComparison.Ordinal))
-                return true;
-
-            // variants like <something>ActionName/EventName
-            if ((field.Contains("action") || field.Contains("event")) && field.EndsWith("name"))
-                return true;
-
-            if (PatternSearch.ContainsAny(field, KSPLocalizer.includeStrings))
-                return true;
-
-            if (IsScienceResult(field))
-                return true;
-
-            return false;
+            if (value.Node.Deleted || value.Field.StartsWith('!') || value.Field.StartsWith('-') || value.Field.StartsWith('$') || value.Field.StartsWith('+')) return false;
+            string field = value.Kind.ToLowerInvariant();
+            string node = value.Node.Kind.ToLowerInvariant();
+            string parent = value.Node.Parent?.Kind.ToLowerInvariant() ?? "";
+            if (field is "name" or "resourcename" or "transformname" or "animationname" or "id") return false;
+            for (ConfigNode? n = value.Node; n != null; n = n.Parent)
+                if (n.Name.StartsWith('+') || n.Name.StartsWith('$') || n.Kind.Equals("Localization", StringComparison.OrdinalIgnoreCase)) return false;
+            return LocalizationRules.Decide("cfg", LocalizationRules.ConfigPath(value), BuiltInField(value, field, node, parent));
         }
-
-        static internal List<string> celestialBodies = new List<string>();
-
-
-        static string[] situationStates = new[]
+        private static bool BuiltInField(ConfigValue value, string field, string node, string parent)
         {
-            "SrfLanded",
-            "SrfSplashed",
-            "InSpace",
-            "FlyingLow",
-            "FlyingHigh",
-            "InSpaceLow",
-            "InSpaceHigh"
-        };
-
-        static bool IsScienceResult(string field)
-        {
-            if (field is "default")
-                return true;
-
-            foreach (var c in celestialBodies)
-            {
-                foreach (var s in situationStates)
-                {
-                    string str = (c + s).ToLower();
-                    if (field == str)
-                        return true;
-                    if (field.Contains(str))
-                        return true;
-                }
-            }
-            return false;
+            if (node == "results" && parent == "experiment_definition") return true;
+            if (node == "part" && field is ("title" or "description" or "manufacturer" or "tags")) return true;
+            if (node == "experiment_definition" && field == "title") return true;
+            if (node == "module" && (field is "guiname" or "guiunits" or "groupdisplayname" or "tooltip" || field.EndsWith("actionname") || field.EndsWith("eventname"))) return true;
+            if (node == "subtype" && parent == "module" && field is ("title" or "description")) return true;
+            if (node == "variant" && field is ("displayname" or "description")) return true;
+            if (node == "b9_tank_type" && field == "title") return true;
+            return PatternSearch.ContainsAny(value.Field, KSPLocalizer.includeStrings);
         }
 
         private static bool IsNumeric(string s) =>
             double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
-        private static string MakeKey(string prefix, string text, int maxLen,
-                                      IDictionary<string, KSPLocalizer.Literal> existing,
-                                      IDictionary<string, int> dupCounters,
-                                      bool numerictags)
-        {
-            if (existing.TryGetValue(text, out KSPLocalizer.Literal curKey))
-                return curKey.literal;
-
-            if (numerictags)
-            {
-                int tagkey = KSPLocalizer.GetNextTag;
-                string key = $"{prefix}_{tagkey}";
-                existing[key] = new KSPLocalizer.Literal(text, KSPLocalizer.Origin.cfg);
-
-                return key;
-            }
-
-
-            string sanitized = Sanitize(text);
-            if (sanitized.Length > maxLen) sanitized = sanitized[..maxLen];
-            string baseKey = $"{prefix}_{sanitized}";
-
-            // If key unused, we’re done
-            if (!existing.ContainsKey(baseKey))
-                return baseKey;
-
-            // Collision → append _DUPn
-            dupCounters.TryGetValue(baseKey, out int n);
-            dupCounters[baseKey] = ++n;
-            return $"{baseKey}_DUP{n}";
-        }
-
-        private static string Sanitize(string text)
-        {
-            var sb = new StringBuilder(text.Length);
-            foreach (char c in text)
-            {
-                if (char.IsLetterOrDigit(c)) sb.Append(c);
-                else if (char.IsWhiteSpace(c)) sb.Append('_');
-            }
-            return sb.ToString();
-        }
-
-        // --------------------------------------------------------
-        // Backup restore
-        // --------------------------------------------------------
-        private static int RestoreBackups(string root)
-        {
-            int restored = 0;
-            foreach (string bak in Directory.EnumerateFiles(root, "*.cfg.bak", SearchOption.AllDirectories))
-            {
-                string original = bak[..^4]; // remove .bak
-                File.Copy(bak, original, overwrite: true);
-                restored++;
-            }
-            Console.WriteLine($"Restored {restored} files from backups.");
-            return 0;
-        }
-
-        // --------------------------------------------------------
         // Localization file writers
         // --------------------------------------------------------
-        private static void WriteLocalizationFiles(string gameDataPath, IDictionary<string, KSPLocalizer.Literal> keyToText, string outdir)
+        private static void WriteLocalizationFiles(string gameDataPath, LocalizationDatabase keyToText, string outdir)
         {
             string locDir = Path.Combine(gameDataPath, KspCSLocalizer.LocalizationFolder);
             if (outdir != "")
                 locDir = outdir;
-            Directory.CreateDirectory(locDir);
+
 
             WriteCfg(Path.Combine(locDir, "en-us.cfg"), keyToText);
             WriteCsv(Path.Combine(locDir, "en-us.csv"), keyToText);
         }
 
-        private static void WriteCfg(string path, IDictionary<string, KSPLocalizer.Literal> keyToText)
+        private static void WriteCfg(string path, LocalizationDatabase keyToText)
         {
             if (KSPLocalizer.separatePartsCfg)
             {
-                string p = path.Replace("en-us", "en-us-cs");
-                WriteCfgFile(p, keyToText, KSPLocalizer.Origin.cs);
-                p = path.Replace("en-us", "en-us-cfg");
-                WriteCfgFile(path, keyToText, KSPLocalizer.Origin.cfg);
+                string p = Path.Combine(Path.GetDirectoryName(path)!, "en-us-cs.cfg");
+                WriteCfgFile(p, keyToText, LocalizationOrigin.CSharp);
+                p = Path.Combine(Path.GetDirectoryName(path)!, "en-us-cfg.cfg");
+                WriteCfgFile(p, keyToText, LocalizationOrigin.Config);
             }
             else
-                WriteCfgFile(path, keyToText, KSPLocalizer.Origin.both);
+                WriteCfgFile(path, keyToText, LocalizationOrigin.Both);
         }
 
-        private static void WriteCfgFile(string path, IDictionary<string, KSPLocalizer.Literal> keyToText, KSPLocalizer.Origin origin)
+        private static string RecoveryComments(LocalizationEntry entry, string newline)
         {
-            using var sw = new StreamWriter(path, true, Encoding.UTF8);
+            if (!entry.Text.StartsWith(LocalizationDatabase.RecoveryMarker, StringComparison.Ordinal)) return "";
+            return "        // TODO: Recover original English text and verify formatting arguments." + newline +
+                string.Concat(entry.References.OrderBy(r => r.FilePath, StringComparer.Ordinal).ThenBy(r => r.LineNumber)
+                    .Select(r => $"        // Source: {Path.GetFileName(r.FilePath).Replace("\r", " ").Replace("\n", " ")}:{r.LineNumber}" + newline));
+        }
+
+        private static void WriteCfgFile(string path, LocalizationDatabase keyToText, LocalizationOrigin origin)
+        {
+            var additions = keyToText.Where(kvp => !keyToText.ExistingKeys.Contains(kvp.Key) && (origin == LocalizationOrigin.Both || (origin == LocalizationOrigin.Config ? kvp.Value.Origin == LocalizationOrigin.Config : (kvp.Value.Origin & LocalizationOrigin.CSharp) != 0))).ToList();
+            if (File.Exists(path))
+            {
+                if (additions.Count == 0) return;
+                string original = File.ReadAllText(path);
+                var doc = ConfigDocument.Parse(original);
+                var english = doc.Languages.Where(n=>n.Name == "en-us").ToList();
+                if (doc.Errors.Count != 0 || english.Count != 1) throw new InvalidDataException($"Unsupported output layout: {path}");
+                int position = english[0].Close;
+                string newline = original.Contains("\r\n") ? "\r\n" : "\n";
+                int lineStart = original.LastIndexOf('\n', Math.Max(0, position-1)) + 1;
+                if (original[lineStart..position].All(char.IsWhiteSpace)) position = lineStart;
+                string insertion = (position == lineStart ? "" : newline) + string.Concat(additions.Select(kvp=>RecoveryComments(kvp.Value, newline) + $"        #{kvp.Key} = {kvp.Value.Text.Replace("\n", "\\n")}" + newline));
+                BackupManager.SaveText(path, original, original.Insert(position, insertion));
+                return;
+            }
+            if (additions.Count == 0) return;
+            using var sw = new StringWriter();
             sw.WriteLine(KSPLocalizer.firstCfgLine);
             sw.WriteLine("Localization");
             sw.WriteLine("{");
             sw.WriteLine("    en-us");
             sw.WriteLine("    {");
-            foreach (var kvp in keyToText)
+            foreach (var kvp in additions)
             {
-                if (kvp.Value.origin == origin || origin == KSPLocalizer.Origin.both)
+                if (origin == LocalizationOrigin.Both || (origin == LocalizationOrigin.Config ? kvp.Value.Origin == LocalizationOrigin.Config : (kvp.Value.Origin & LocalizationOrigin.CSharp) != 0))
                 {
                     string key = "";
-                    foreach (var c in kvp.Value.literal)
+                    foreach (var c in kvp.Value.Text)
                     {
                         if (c == '\n')
                         {
@@ -286,20 +175,22 @@ namespace KspLocalizer
                             key += c;
                     }
 
+                    sw.Write(RecoveryComments(kvp.Value, sw.NewLine));
                     sw.WriteLine($"        #{kvp.Key} = {key}");
                 }
             }
             sw.WriteLine("    }");
             sw.WriteLine("}");
+            BackupManager.WriteNew(path, sw.ToString());
         }
 
-        private static void WriteCsv(string path, IDictionary<string, KSPLocalizer.Literal> keyToText)
+        private static void WriteCsv(string path, LocalizationDatabase keyToText)
         {
-            using var sw = new StreamWriter(path, false, Encoding.UTF8);
+            using var sw = new StringWriter();
             sw.WriteLine(KSPLocalizer.firstCsvLine);
-            foreach (var kvp in keyToText)
+            foreach (var kvp in keyToText.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
-                string textEscaped = kvp.Value.literal.Replace("\"", "\"\"");
+                string textEscaped = kvp.Value.Text.Replace("\"", "\"\"");
 
                 string key = "";
                 foreach (var c in textEscaped)
@@ -315,6 +206,8 @@ namespace KspLocalizer
 
                 sw.WriteLine($"\"{kvp.Key}\",\"{key}\"");
             }
+            if (!File.Exists(path)) BackupManager.WriteNew(path, sw.ToString());
+            else if (File.ReadAllText(path) != sw.ToString()) BackupManager.Save(path, sw.ToString().TrimEnd('\r', '\n').Split(Environment.NewLine));
         }
     }
 }

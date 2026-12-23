@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -8,39 +8,47 @@
     <BaseOutputPath>bin\</BaseOutputPath>
     <RootNamespace>KspLocalizer</RootNamespace>
     <AssemblyName>KSPLocalizer</AssemblyName>
+    <Version>0.2.0.0</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <Optimize>False</Optimize>
+    <Optimize>true</Optimize>
     <NoWarn>1701;1702;8600;8602</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <Optimize>True</Optimize>
+    <Optimize>false</Optimize>
     <NoWarn>1701;1702;8600;8602</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <None Remove="README.txt" />
+    <Compile Remove="Tests/**/*.cs" />
+    <InternalsVisibleTo Include="KSPLocalizer.Tests" />
+    <None Update="Rules/**/*.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="4.11.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.11.0" />
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
     <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\BuildProcessor\BuildProcessor.csproj" />
+    <ProjectReference Include="..\BuildProcessor\BuildProcessor.csproj" Condition="Exists('..\BuildProcessor\BuildProcessor.csproj')" />
   </ItemGroup>
 
   <ItemGroup>
     <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+  <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT'">
     <Exec Command="@echo off&#xD;&#xA;setlocal&#xD;&#xA;&#xD;&#xA;:: Set your target destination directory here (absolute or relative)&#xD;&#xA;set DESTINATION=..\ReleaseDir&#xD;&#xA;&#xD;&#xA;:: Create the destination directory if it doesn't exist&#xD;&#xA;if not exist &quot;%25DESTINATION%25&quot; (&#xD;&#xA;    mkdir &quot;%25DESTINATION%25&quot;&#xD;&#xA;)&#xD;&#xA;&#xD;&#xA;:: Copy the main output (.exe or .dll)&#xD;&#xA;copy /Y &quot;$(OutDir)*.exe&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;:: Optionally, copy all related DLLs from the output directory&#xD;&#xA;copy /Y &quot;$(OutDir)*.dll&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(OutDir)*.json&quot; &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\README.md&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localization.ini&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\License.md&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localizer.cmd&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;copy /Y &quot;$(SolutionDir)\Files\localizer.sh&quot;  &quot;%25DESTINATION%25&quot;&#xD;&#xA;&#xD;&#xA;cd ..&#xD;&#xA;release.cmd&#xD;&#xA;&#xD;&#xA;endlocal&#xD;&#xA;" />
   </Target>
 
-  <Target Name="PreBuild" BeforeTargets="PreBuildEvent">
+  <Target Name="PreBuild" BeforeTargets="PreBuildEvent" Condition="'$(RunLegacyRelease)' == 'true' and '$(OS)' == 'Windows_NT'">
     <Exec Command="..\BuildProcessor\bin\debug\net8.0\BuildProcessor.exe &#xD;&#xA;&#xD;&#xA;&#xD;&#xA;&#xD;&#xA;&#xD;&#xA;" />
   </Target>
 

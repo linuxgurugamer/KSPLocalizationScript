@@ -21,7 +21,9 @@ Installation
 		chmod 755 localizer.sh
 		dos2unix  localizer.sh
 
-5.  Edit the appropriate script file and set the path to the program.
+5.  IMPORTANT: Edit the appropriate script file and set the path to the program.
+
+--------------------------------------------------------------------------------
 
 SPECIAL INSTRUCTIONS FOR LINUX
 
@@ -55,6 +57,8 @@ please consult it for more details (https://learn.microsoft.com/en-us/dotnet/cor
 	SLES 15					sudo rpm -Uvh https://packages.microsoft.com/config/sles/15/packages-microsoft-prod.rpm
 							sudo zypper install dotnet-runtime-8.0
 
+--------------------------------------------------------------------------------
+
 SPECIAL INSTRUCTIONS FOR MAC OS
 
 The following versions of macOS are supported by Microsoft for .NET 8.0
@@ -87,4 +91,4 @@ or the shell script can be copied to wherever you want to run it from.
 It is  not recommended copying it to the top directory/folder of the mod.
 
 
-Full usage instructions are in the README.md
+Full usage instructions are in the KSPLocalizer_User_Guide.md

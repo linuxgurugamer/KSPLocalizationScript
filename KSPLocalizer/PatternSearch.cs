@@ -45,7 +45,7 @@ using System.Threading.Tasks;
             {
                 if (p.IsRegex)
                 {
-                    if (Regex.IsMatch(input, p.Pattern, rxOptions))
+                    if (Regex.IsMatch(input, p.Pattern, rxOptions, TimeSpan.FromMilliseconds(250)))
                         return true;
                 }
                 else
